@@ -26,12 +26,23 @@ class TrendDetailScreen extends ConsumerStatefulWidget {
 
 class _TrendDetailScreenState extends ConsumerState<TrendDetailScreen> {
   _TrendSort _sortBy = _TrendSort.date;
-  bool _ascending = false;
+  bool _ascending = true;
   String? _selectedMonth;
+  String? _selectedPremiseCode;
 
   static const List<String> _monthNames = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
 
   static String _formatMonth(String ym) {
@@ -40,13 +51,29 @@ class _TrendDetailScreenState extends ConsumerState<TrendDetailScreen> {
     return '${_monthNames[month - 1]} $year';
   }
 
+  static String _formatDate(DateTime d) {
+    return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final productAsync = ref.watch(productByIdProvider(widget.itemCode));
     final monthsAsync = ref.watch(priceHistoryMonthsProvider(widget.itemCode));
-    final historyAsync = ref.watch(priceHistoryProvider(
-      PriceHistoryQuery(itemCode: widget.itemCode, month: _selectedMonth),
-    ));
+    // Unscoped by month/store — used only to build the full store list, so
+    // the Store filter always offers every branch regardless of the other
+    // filters currently applied.
+    final allHistoryAsync = ref.watch(
+      priceHistoryProvider(PriceHistoryQuery(itemCode: widget.itemCode)),
+    );
+    final historyAsync = ref.watch(
+      priceHistoryProvider(
+        PriceHistoryQuery(
+          itemCode: widget.itemCode,
+          month: _selectedMonth,
+          premiseCode: _selectedPremiseCode,
+        ),
+      ),
+    );
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -74,168 +101,367 @@ class _TrendDetailScreenState extends ConsumerState<TrendDetailScreen> {
           onRetry: () => ref.invalidate(productByIdProvider(widget.itemCode)),
         ),
         data: (product) {
-          return historyAsync.when(
+          return allHistoryAsync.when(
             loading: () => const AppLoading(),
             error: (err, _) => InlineError(
               message: ref.tr('could_not_load_price_history'),
-              onRetry: () => ref.invalidate(priceHistoryProvider(
-                PriceHistoryQuery(itemCode: widget.itemCode, month: _selectedMonth),
-              )),
+              onRetry: () => ref.invalidate(
+                priceHistoryProvider(
+                  PriceHistoryQuery(itemCode: widget.itemCode),
+                ),
+              ),
             ),
-            data: (historyPrices) {
-              final premiseCodesList = historyPrices
-                  .map((p) => p.premiseCode.toString().trim())
-                  .where((code) => code.isNotEmpty)
-                  .toSet()
-                  .toList()..sort();
+            data: (allHistoryPrices) {
+              final premiseCodesList =
+                  allHistoryPrices
+                      .map((p) => p.premiseCode.toString().trim())
+                      .where((code) => code.isNotEmpty)
+                      .toSet()
+                      .toList()
+                    ..sort();
 
               final premiseCodesKey = premiseCodesList.join(',');
 
-              final storesAsync = ref.watch(supermarketByIdsKeyProvider(premiseCodesKey));
+              final storesAsync = ref.watch(
+                supermarketByIdsKeyProvider(premiseCodesKey),
+              );
 
               return storesAsync.when(
                 loading: () => const AppLoading(),
                 error: (err, _) => InlineError(
                   message: ref.tr('could_not_load_store_details'),
-                  onRetry: () => ref.invalidate(supermarketByIdsKeyProvider(premiseCodesKey)),
+                  onRetry: () => ref.invalidate(
+                    supermarketByIdsKeyProvider(premiseCodesKey),
+                  ),
                 ),
                 data: (stores) {
                   final storeByCode = {
                     for (final s in stores)
-                      s.premiseCode.toString().trim(): s.name
+                      s.premiseCode.toString().trim(): s.name,
                   };
 
-                  final historyMaps = historyPrices.map((p) {
-                    final premiseKey = p.premiseCode.toString().trim();
-                    final storeName = storeByCode[premiseKey] ?? ref.tr('supermarket');
+                  final storeOptions =
+                      premiseCodesList
+                          .map(
+                            (code) => MapEntry(
+                              code,
+                              storeByCode[code] ?? ref.tr('supermarket'),
+                            ),
+                          )
+                          .toList()
+                        ..sort((a, b) => a.value.compareTo(b.value));
 
-                    return {
-                      'date': p.date,
-                      'name': storeName,
-                      'store_name': storeName,
-                      'price': p.price,
-                    };
-                  }).toList();
-
-                  double lowest = 0.0;
-                  double high = 0.0;
-                  double avg = 0.0;
-
-                  final validPrices = historyPrices
-                      .map((e) => e.price)
-                      .where((p) => p > 0)
-                      .toList();
-                  final hasStats = validPrices.isNotEmpty;
-
-                  if (hasStats) {
-                    lowest = validPrices.reduce((a, b) => a < b ? a : b);
-                    high = validPrices.reduce((a, b) => a > b ? a : b);
-                    avg = validPrices.reduce((a, b) => a + b) / validPrices.length;
-                  }
-
-                  final productName =
-                      product?.name ?? '${ref.tr('item_code_label')}: ${widget.itemCode}';
-
-                  // Sort history records specifically for HistoryTable presentation
-                  final sortedHistoryMaps = List<Map<String, dynamic>>.from(historyMaps);
-                  int compare(Map<String, dynamic> a, Map<String, dynamic> b) {
-                    switch (_sortBy) {
-                      case _TrendSort.date:
-                        final dateA = DateTime.tryParse(a['date'].toString()) ?? DateTime(1970);
-                        final dateB = DateTime.tryParse(b['date'].toString()) ?? DateTime(1970);
-                        return dateA.compareTo(dateB);
-                      case _TrendSort.price:
-                        return (a['price'] as num).compareTo(b['price'] as num);
-                      case _TrendSort.alphabetical:
-                        return (a['name'] as String).compareTo(b['name'] as String);
-                    }
-                  }
-
-                  sortedHistoryMaps.sort((a, b) => _ascending ? compare(a, b) : compare(b, a));
-
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                    child: Column(
-                      children: [
-                        _buildSearchBar(context),
-                        const SizedBox(height: 16),
-                        _buildProductCard(productName, product?.itemCategory),
-                        const SizedBox(height: 16),
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFFE0E0E0)),
-                          ),
-                          child: Column(
-                            children: [
-                              TrendChart(records: historyMaps),
-                              const SizedBox(height: 16),
-                              StatisticPanel(lowest: lowest, avg: avg, high: high, hasData: hasStats),
-                            ],
+                  return historyAsync.when(
+                    loading: () => const AppLoading(),
+                    error: (err, _) => InlineError(
+                      message: ref.tr('could_not_load_price_history'),
+                      onRetry: () => ref.invalidate(
+                        priceHistoryProvider(
+                          PriceHistoryQuery(
+                            itemCode: widget.itemCode,
+                            month: _selectedMonth,
+                            premiseCode: _selectedPremiseCode,
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        Row(
+                      ),
+                    ),
+                    data: (historyPrices) {
+                      final historyMaps = historyPrices.map((p) {
+                        final premiseKey = p.premiseCode.toString().trim();
+                        final storeName =
+                            storeByCode[premiseKey] ?? ref.tr('supermarket');
+
+                        return {
+                          'date': p.date,
+                          'name': storeName,
+                          'store_name': storeName,
+                          'price': p.price,
+                        };
+                      }).toList();
+
+                      double lowest = 0.0;
+                      double high = 0.0;
+                      double avg = 0.0;
+                      String? lowestStoreName;
+                      String? highestStoreName;
+                      DateTime? earliestDate;
+                      DateTime? latestDate;
+
+                      final validPrices = historyPrices
+                          .map((e) => e.price)
+                          .where((p) => p > 0)
+                          .toList();
+                      final hasStats = validPrices.isNotEmpty;
+
+                      if (hasStats) {
+                        lowest = validPrices.reduce((a, b) => a < b ? a : b);
+                        high = validPrices.reduce((a, b) => a > b ? a : b);
+                        avg =
+                            validPrices.reduce((a, b) => a + b) /
+                            validPrices.length;
+
+                        for (final p in historyPrices) {
+                          if (p.price <= 0) continue;
+                          final premiseKey = p.premiseCode.toString().trim();
+                          final storeName =
+                              storeByCode[premiseKey] ?? ref.tr('supermarket');
+                          if (p.price == lowest) lowestStoreName = storeName;
+                          if (p.price == high) highestStoreName = storeName;
+
+                          final d = DateTime.tryParse(p.date.toString());
+                          if (d != null) {
+                            if (earliestDate == null ||
+                                d.isBefore(earliestDate)) {
+                              earliestDate = d;
+                            }
+                            if (latestDate == null || d.isAfter(latestDate)) {
+                              latestDate = d;
+                            }
+                          }
+                        }
+                      }
+
+                      final productName =
+                          product?.name ??
+                          '${ref.tr('item_code_label')}: ${widget.itemCode}';
+
+                      // Sort history records specifically for HistoryTable presentation
+                      final sortedHistoryMaps = List<Map<String, dynamic>>.from(
+                        historyMaps,
+                      );
+                      int compare(
+                        Map<String, dynamic> a,
+                        Map<String, dynamic> b,
+                      ) {
+                        switch (_sortBy) {
+                          case _TrendSort.date:
+                            final dateA =
+                                DateTime.tryParse(a['date'].toString()) ??
+                                DateTime(1970);
+                            final dateB =
+                                DateTime.tryParse(b['date'].toString()) ??
+                                DateTime(1970);
+                            return dateA.compareTo(dateB);
+                          case _TrendSort.price:
+                            return (a['price'] as num).compareTo(
+                              b['price'] as num,
+                            );
+                          case _TrendSort.alphabetical:
+                            return (a['name'] as String).compareTo(
+                              b['name'] as String,
+                            );
+                        }
+                      }
+
+                      sortedHistoryMaps.sort(
+                        (a, b) => _ascending ? compare(a, b) : compare(b, a),
+                      );
+
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16.0,
+                          vertical: 8.0,
+                        ),
+                        child: Column(
                           children: [
-                            Text(ref.tr('month'), style: const TextStyle(color: Colors.grey)),
-                            const SizedBox(width: 8),
-                            DropdownButton<String?>(
-                              value: _selectedMonth,
-                              underline: const SizedBox.shrink(),
-                              items: [
-                                DropdownMenuItem<String?>(value: null, child: Text(ref.tr('all'))),
-                                ...(monthsAsync.value ?? const <String>[]).map(
-                                  (ym) => DropdownMenuItem<String?>(
-                                    value: ym,
-                                    child: Text(_formatMonth(ym)),
+                            _buildSearchBar(context),
+                            const SizedBox(height: 16),
+                            _buildProductCard(
+                              productName,
+                              product?.itemCategory,
+                            ),
+                            const SizedBox(height: 16),
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: const Color(0xFFE0E0E0),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.storefront_outlined,
+                                        size: 14,
+                                        color: Colors.grey,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Text(
+                                          _selectedPremiseCode == null
+                                              ? ref.tr('all_stores_avg')
+                                              : (storeByCode[_selectedPremiseCode] ??
+                                                    ref.tr('supermarket')),
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.grey,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TrendChart(
+                                    records: sortedHistoryMaps,
+                                    ascending: _ascending,
+                                  ),
+                                  if (earliestDate != null &&
+                                      latestDate != null) ...[
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.calendar_today_outlined,
+                                          size: 12,
+                                          color: Colors.grey,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '${_formatDate(earliestDate)} - ${_formatDate(latestDate)}',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: Colors.grey,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                  const SizedBox(height: 16),
+                                  StatisticPanel(
+                                    lowest: lowest,
+                                    avg: avg,
+                                    high: high,
+                                    hasData: hasStats,
+                                    lowestStore: lowestStoreName,
+                                    highestStore: highestStoreName,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                Text(
+                                  ref.tr('store_label'),
+                                  style: const TextStyle(color: Colors.grey),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: DropdownButton<String?>(
+                                    value: _selectedPremiseCode,
+                                    isExpanded: true,
+                                    underline: const SizedBox.shrink(),
+                                    items: [
+                                      DropdownMenuItem<String?>(
+                                        value: null,
+                                        child: Text(ref.tr('all_stores')),
+                                      ),
+                                      ...storeOptions.map(
+                                        (entry) => DropdownMenuItem<String?>(
+                                          value: entry.key,
+                                          child: Text(
+                                            entry.value,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (value) => setState(
+                                      () => _selectedPremiseCode = value,
+                                    ),
                                   ),
                                 ),
                               ],
-                              onChanged: (value) => setState(() => _selectedMonth = value),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Text(ref.tr('sort'), style: const TextStyle(color: Colors.grey)),
-                            const SizedBox(width: 8),
-                            DropdownButton<_TrendSort>(
-                              value: _sortBy,
-                              underline: const SizedBox.shrink(),
-                              items: [
-                                DropdownMenuItem(value: _TrendSort.date, child: Text(ref.tr('date'))),
-                                DropdownMenuItem(value: _TrendSort.price, child: Text(ref.tr('price'))),
-                                DropdownMenuItem(
-                                  value: _TrendSort.alphabetical,
-                                  child: Text(ref.tr('alphabetical')),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Text(
+                                  ref.tr('month'),
+                                  style: const TextStyle(color: Colors.grey),
+                                ),
+                                const SizedBox(width: 8),
+                                DropdownButton<String?>(
+                                  value: _selectedMonth,
+                                  underline: const SizedBox.shrink(),
+                                  items: [
+                                    DropdownMenuItem<String?>(
+                                      value: null,
+                                      child: Text(ref.tr('all')),
+                                    ),
+                                    ...(monthsAsync.value ?? const <String>[])
+                                        .map(
+                                          (ym) => DropdownMenuItem<String?>(
+                                            value: ym,
+                                            child: Text(_formatMonth(ym)),
+                                          ),
+                                        ),
+                                  ],
+                                  onChanged: (value) =>
+                                      setState(() => _selectedMonth = value),
                                 ),
                               ],
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() => _sortBy = value);
-                                }
-                              },
                             ),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              icon: Icon(
-                                _ascending
-                                    ? Icons.arrow_upward_rounded
-                                    : Icons.arrow_downward_rounded,
-                                color: AppColors.primary,
-                              ),
-                              tooltip: _ascending ? 'Ascending' : 'Descending',
-                              onPressed: () => setState(() => _ascending = !_ascending),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Text(
+                                  ref.tr('sort'),
+                                  style: const TextStyle(color: Colors.grey),
+                                ),
+                                const SizedBox(width: 8),
+                                DropdownButton<_TrendSort>(
+                                  value: _sortBy,
+                                  underline: const SizedBox.shrink(),
+                                  items: [
+                                    DropdownMenuItem(
+                                      value: _TrendSort.date,
+                                      child: Text(ref.tr('date')),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: _TrendSort.price,
+                                      child: Text(ref.tr('price')),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: _TrendSort.alphabetical,
+                                      child: Text(ref.tr('alphabetical')),
+                                    ),
+                                  ],
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setState(() => _sortBy = value);
+                                    }
+                                  },
+                                ),
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  icon: Icon(
+                                    _ascending
+                                        ? Icons.arrow_upward_rounded
+                                        : Icons.arrow_downward_rounded,
+                                    color: AppColors.primary,
+                                  ),
+                                  tooltip: _ascending
+                                      ? 'Ascending'
+                                      : 'Descending',
+                                  onPressed: () =>
+                                      setState(() => _ascending = !_ascending),
+                                ),
+                              ],
                             ),
+                            const SizedBox(height: 8),
+                            HistoryTable(records: sortedHistoryMaps),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        HistoryTable(records: sortedHistoryMaps),
-                      ],
-                    ),
+                      );
+                    },
                   );
                 },
               );
@@ -284,7 +510,11 @@ class _TrendDetailScreenState extends ConsumerState<TrendDetailScreen> {
               color: const Color(0xFFF5F5F5),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(Icons.local_grocery_store, color: Color(0xFFFFA000), size: 30),
+            child: const Icon(
+              Icons.local_grocery_store,
+              color: Color(0xFFFFA000),
+              size: 30,
+            ),
           ),
           const SizedBox(width: 16),
           Expanded(

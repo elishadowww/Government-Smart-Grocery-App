@@ -9,6 +9,8 @@ class StatisticPanel extends ConsumerWidget {
   final double avg;
   final double high;
   final bool hasData;
+  final String? lowestStore;
+  final String? highestStore;
 
   const StatisticPanel({
     super.key,
@@ -16,6 +18,8 @@ class StatisticPanel extends ConsumerWidget {
     required this.avg,
     required this.high,
     this.hasData = true,
+    this.lowestStore,
+    this.highestStore,
   });
 
   @override
@@ -33,6 +37,7 @@ class StatisticPanel extends ConsumerWidget {
               icon: Icons.arrow_downward_rounded,
               label: ref.tr('lowest'),
               value: hasData ? 'RM${lowest.toStringAsFixed(2)}' : '--',
+              subtitle: hasData ? lowestStore : null,
             ),
           ),
           Container(height: 28, width: 1, color: const Color(0xFFE0E0E0)),
@@ -49,6 +54,7 @@ class StatisticPanel extends ConsumerWidget {
               icon: Icons.north_east_rounded,
               label: ref.tr('highest'),
               value: hasData ? 'RM${high.toStringAsFixed(2)}' : '--',
+              subtitle: hasData ? highestStore : null,
             ),
           ),
         ],
@@ -61,11 +67,13 @@ class _StatItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+  final String? subtitle;
 
   const _StatItem({
     required this.icon,
     required this.label,
     required this.value,
+    this.subtitle,
   });
 
   @override
@@ -82,27 +90,39 @@ class _StatItem extends StatelessWidget {
           child: Icon(icon, size: 14, color: AppColors.primary),
         ),
         const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12,
-                color: Color(0xFF444444),
-                fontWeight: FontWeight.w500,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF444444),
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            ),
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppColors.primary,
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primary,
+                ),
               ),
-            ),
-          ],
+              if (subtitle != null && subtitle!.isNotEmpty)
+                Text(
+                  subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Color(0xFF888888),
+                  ),
+                ),
+            ],
+          ),
         ),
       ],
     );

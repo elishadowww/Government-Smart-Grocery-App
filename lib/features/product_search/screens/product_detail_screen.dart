@@ -33,7 +33,8 @@ class ProductDetailScreen extends ConsumerStatefulWidget {
   final String itemCode;
 
   @override
-  ConsumerState<ProductDetailScreen> createState() => _ProductDetailScreenState();
+  ConsumerState<ProductDetailScreen> createState() =>
+      _ProductDetailScreenState();
 }
 
 class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
@@ -54,7 +55,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
       return;
     }
 
-    final isSaved = await ref.read(isProductSavedProvider(widget.itemCode).future);
+    final isSaved = await ref.read(
+      isProductSavedProvider(widget.itemCode).future,
+    );
     final controller = ref.read(savedProductsControllerProvider);
     if (isSaved) {
       await controller.unsave(widget.itemCode);
@@ -66,7 +69,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   }
 
   Future<void> _addToCart() async {
-    final productName = ref.read(productByIdProvider(widget.itemCode)).value?.name ?? '';
+    final productName =
+        ref.read(productByIdProvider(widget.itemCode)).value?.name ?? '';
     final selected = await showStorePickerSheet(
       context,
       itemCode: widget.itemCode,
@@ -75,7 +79,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     if (selected == null || !mounted) return;
 
     setState(() => _addingToCart = true);
-    final added = await addToShoppingListAt(ref, widget.itemCode, selected.premiseCode);
+    final added = await addToShoppingListAt(
+      ref,
+      widget.itemCode,
+      selected.premiseCode,
+    );
     if (!mounted) return;
     setState(() => _addingToCart = false);
     showAppSnackBar(
@@ -98,7 +106,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         actions: [
           IconButton(
             icon: Icon(
-              (isSavedAsync.value ?? false) ? Icons.favorite : Icons.favorite_border,
+              (isSavedAsync.value ?? false)
+                  ? Icons.favorite
+                  : Icons.favorite_border,
               color: (isSavedAsync.value ?? false) ? AppColors.error : null,
             ),
             tooltip: (isSavedAsync.value ?? false)
@@ -160,7 +170,9 @@ class _ProductDetailBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pricesAsync = ref.watch(latestPricesForItemProvider(itemCode));
     final storesAsync = ref.watch(priceComparisonStoresProvider(itemCode));
-    final historyAsync = ref.watch(priceHistoryProvider(PriceHistoryQuery(itemCode: itemCode)));
+    final historyAsync = ref.watch(
+      priceHistoryProvider(PriceHistoryQuery(itemCode: itemCode)),
+    );
 
     if (pricesAsync.isLoading || storesAsync.isLoading) {
       return const AppLoading();
@@ -188,7 +200,8 @@ class _ProductDetailBody extends ConsumerWidget {
 
     final cheapest = prices.first;
     final cheapestStore = storeByCode[cheapest.premiseCode];
-    final average = prices.map((p) => p.price).reduce((a, b) => a + b) / prices.length;
+    final average =
+        prices.map((p) => p.price).reduce((a, b) => a + b) / prices.length;
     final trend = _computeTrend(historyAsync.value);
 
     return SingleChildScrollView(
@@ -206,7 +219,11 @@ class _ProductDetailBody extends ConsumerWidget {
                   color: AppColors.surface,
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: Icon(categoryIcon(category), size: 48, color: AppColors.primary),
+                child: Icon(
+                  categoryIcon(category),
+                  size: 48,
+                  color: AppColors.primary,
+                ),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -215,10 +232,16 @@ class _ProductDetailBody extends ConsumerWidget {
                   children: [
                     Text(
                       productName,
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: 4),
-                    Text(category, style: const TextStyle(color: AppColors.grey)),
+                    Text(
+                      category,
+                      style: const TextStyle(color: AppColors.grey),
+                    ),
                     const SizedBox(height: 10),
                     Text(
                       'RM${cheapest.price.toStringAsFixed(2)}',
@@ -262,19 +285,24 @@ class _ProductDetailBody extends ConsumerWidget {
                   ),
                 ),
                 Expanded(
-                  child: _StatTile(
-                    icon: trend == _PriceTrend.rising
-                        ? Icons.trending_up
-                        : trend == _PriceTrend.falling
-                            ? Icons.trending_down
-                            : Icons.trending_flat,
-                    label: ref.tr('price_trend'),
-                    value: switch (trend) {
-                      _PriceTrend.rising => 'Rising',
-                      _PriceTrend.falling => 'Falling',
-                      _PriceTrend.stable => 'Stable',
-                    },
-                    valueColor: trend == _PriceTrend.rising ? AppColors.error : AppColors.primary,
+                  child: GestureDetector(
+                    onTap: () => context.push('/price_trends/$itemCode'),
+                    child: _StatTile(
+                      icon: trend == _PriceTrend.rising
+                          ? Icons.trending_up
+                          : trend == _PriceTrend.falling
+                          ? Icons.trending_down
+                          : Icons.trending_flat,
+                      label: ref.tr('price_trend'),
+                      value: switch (trend) {
+                        _PriceTrend.rising => 'Rising',
+                        _PriceTrend.falling => 'Falling',
+                        _PriceTrend.stable => 'Stable',
+                      },
+                      valueColor: trend == _PriceTrend.rising
+                          ? AppColors.error
+                          : AppColors.primary,
+                    ),
                   ),
                 ),
               ],
@@ -284,15 +312,26 @@ class _ProductDetailBody extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(ref.tr('price_comparison'),
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              Text(
+                ref.tr('price_comparison'),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
               GestureDetector(
                 onTap: () => context.push('/compare/$itemCode'),
                 child: Row(
                   children: [
-                    Text(ref.tr('view_all_stores'),
-                        style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
-                    Icon(Icons.chevron_right, color: AppColors.primary, size: 18),
+                    Text(
+                      ref.tr('view_all_stores'),
+                      style: TextStyle(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right,
+                      color: AppColors.primary,
+                      size: 18,
+                    ),
                   ],
                 ),
               ),
@@ -311,8 +350,10 @@ class _ProductDetailBody extends ConsumerWidget {
               const SizedBox(height: 10),
             ],
           const SizedBox(height: 14),
-          Text(ref.tr('product_information'),
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          Text(
+            ref.tr('product_information'),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(14),
@@ -365,14 +406,21 @@ class _StatTile extends StatelessWidget {
       children: [
         Icon(icon, color: AppColors.grey, size: 20),
         const SizedBox(height: 6),
-        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.grey)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: AppColors.grey),
+        ),
         const SizedBox(height: 2),
         Text(
           value,
           textAlign: TextAlign.center,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontWeight: FontWeight.bold, color: valueColor, fontSize: 13),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: valueColor,
+            fontSize: 13,
+          ),
         ),
       ],
     );
@@ -380,7 +428,11 @@ class _StatTile extends StatelessWidget {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value, this.isLast = false});
+  const _InfoRow({
+    required this.label,
+    required this.value,
+    this.isLast = false,
+  });
 
   final String label;
   final String value;
@@ -394,7 +446,10 @@ class _InfoRow extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: const TextStyle(color: AppColors.grey)),
-          Text(value.isEmpty ? '—' : value, style: const TextStyle(fontWeight: FontWeight.w500)),
+          Text(
+            value.isEmpty ? '—' : value,
+            style: const TextStyle(fontWeight: FontWeight.w500),
+          ),
         ],
       ),
     );

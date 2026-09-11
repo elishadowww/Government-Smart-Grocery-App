@@ -8,24 +8,54 @@ import '../../../core/localization/app_strings.dart';
 class TrendChart extends ConsumerWidget {
   final List<Map<String, dynamic>> records;
 
-  const TrendChart({super.key, required this.records});
+  /// Chronological order to plot points in — earliest-to-latest when true,
+  /// latest-to-earliest when false. Lets the trend detail screen's
+  /// ascending/descending toggle control which end of the date range the
+  /// chart is anchored to.
+  final bool ascending;
+
+  const TrendChart({super.key, required this.records, this.ascending = true});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    List<double> prices = [];
-    List<String> monthLabels = [];
-
     final validRecords = records
         .where((r) => ((r['price'] as num?) ?? 0) > 0)
         .toList();
 
-    if (validRecords.length >= 2) {
-      final sample = validRecords.take(7).toList();
-      prices = sample.map((r) => (r['price'] as num).toDouble()).toList();
-      monthLabels = sample.map((r) {
-        final date = DateTime.tryParse(r['date'].toString());
-        return date == null ? '' : '${date.day}/${date.month}';
-      }).toList();
+    // Group by date so a date with many branch entries doesn't crowd out
+    // other dates or eat the whole sample window — each date becomes one
+    // point (averaged across whatever branches reported that day), and we
+    // keep the individual branch records so a tap can show which store(s)
+    // made up that point.
+    final Map<String, List<Map<String, dynamic>>> recordsByDate = {};
+    for (final r in validRecords) {
+      final dateKey = r['date'].toString().split(' ').first;
+      recordsByDate.putIfAbsent(dateKey, () => []).add(r);
+    }
+
+    final sortedDatesAsc = recordsByDate.keys.toList()..sort();
+    final windowDatesAsc = sortedDatesAsc.length > 7
+        ? sortedDatesAsc.sublist(sortedDatesAsc.length - 7)
+        : sortedDatesAsc;
+    final displayDates = ascending
+        ? windowDatesAsc
+        : windowDatesAsc.reversed.toList();
+
+    final List<double> prices = [];
+    final List<String> dateLabels = [];
+    final List<List<Map<String, dynamic>>> pointDetails = [];
+
+    for (final d in displayDates) {
+      final entries = recordsByDate[d]!;
+      final avg =
+          entries
+              .map((e) => (e['price'] as num).toDouble())
+              .reduce((a, b) => a + b) /
+          entries.length;
+      prices.add(avg);
+      final date = DateTime.tryParse(d);
+      dateLabels.add(date == null ? '' : '${date.day}/${date.month}');
+      pointDetails.add(entries);
     }
 
     if (prices.length < 2) {
@@ -90,18 +120,130 @@ class TrendChart extends ConsumerWidget {
           const SizedBox(width: 8),
           // Line Chart Canvas
           Expanded(
-            child: CustomPaint(
-              painter: _ChartPainter(
-                prices: prices,
-                minY: minY,
-                maxY: maxY,
-                monthLabels: monthLabels,
-                primaryGreen: AppColors.primary,
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final chartSize = Size(
+                  constraints.maxWidth,
+                  constraints.maxHeight,
+                );
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (details) {
+                    final stepX = prices.length > 1
+                        ? chartSize.width / (prices.length - 1)
+                        : chartSize.width;
+                    final index = (details.localPosition.dx / stepX)
+                        .round()
+                        .clamp(0, prices.length - 1);
+                    _showPointDetail(
+                      context,
+                      ref,
+                      displayDates[index],
+                      pointDetails[index],
+                    );
+                  },
+                  child: CustomPaint(
+                    size: chartSize,
+                    painter: _ChartPainter(
+                      prices: prices,
+                      minY: minY,
+                      maxY: maxY,
+                      monthLabels: dateLabels,
+                      primaryGreen: AppColors.primary,
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ],
       ),
+    );
+  }
+
+  void _showPointDetail(
+    BuildContext context,
+    WidgetRef ref,
+    String isoDate,
+    List<Map<String, dynamic>> entries,
+  ) {
+    final date = DateTime.tryParse(isoDate);
+    final formattedDate = date == null
+        ? isoDate
+        : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+    final sortedEntries = List<Map<String, dynamic>>.from(entries)
+      ..sort((a, b) => (a['price'] as num).compareTo(b['price'] as num));
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.calendar_today_outlined,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      formattedDate,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                for (final entry in sortedEntries) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.storefront_outlined,
+                          size: 16,
+                          color: Colors.grey,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            entry['store_name']?.toString() ??
+                                entry['name']?.toString() ??
+                                ref.tr('supermarket'),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          'RM${(entry['price'] as num).toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -201,10 +343,7 @@ class _ChartPainter extends CustomPainter {
 
         textPainter.paint(
           canvas,
-          Offset(
-            points[i].dx - (textPainter.width / 2),
-            chartHeight + 6,
-          ),
+          Offset(points[i].dx - (textPainter.width / 2), chartHeight + 6),
         );
       }
     }

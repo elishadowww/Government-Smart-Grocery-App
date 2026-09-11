@@ -22,6 +22,7 @@ import '../../features/product_search/screens/product_detail_screen.dart';
 import '../../features/product_search/screens/search_screen.dart';
 import '../../features/profile/screens/profile_screen.dart';
 import '../../features/saved_products/screens/saved_products_screen.dart';
+import '../../features/price_trends/screens/trend_detail_screen.dart';
 import '../../features/price_trends/screens/trend_search_screen.dart';
 import '../../features/settings/screens/settings_screen.dart';
 
@@ -38,8 +39,7 @@ final appRouter = GoRouter(
     final location = state.uri.path;
 
     if (user == null) {
-      if (location == "/dashboard" ||
-          location == "/verify-email") {
+      if (location == "/dashboard" || location == "/verify-email") {
         return "/intro";
       }
 
@@ -67,70 +67,41 @@ final appRouter = GoRouter(
   },
 
   routes: [
-    GoRoute(
-      path: "/",
-      builder: (_, __) => const SplashScreen(),
-    ),
+    GoRoute(path: "/", builder: (_, __) => const SplashScreen()),
 
-    GoRoute(
-      path: "/intro",
-      builder: (_, __) => const IntroScreen(),
-    ),
+    GoRoute(path: "/intro", builder: (_, __) => const IntroScreen()),
 
-    GoRoute(
-      path: "/login",
-      builder: (_, __) => const LoginScreen(),
-    ),
+    GoRoute(path: "/login", builder: (_, __) => const LoginScreen()),
 
-    GoRoute(
-      path: "/register",
-      builder: (_, __) => const RegisterScreen(),
-    ),
+    GoRoute(path: "/register", builder: (_, __) => const RegisterScreen()),
 
-    GoRoute(
-      path: "/forgot",
-      builder: (_, __) => const ForgotPasswordScreen(),
-    ),
+    GoRoute(path: "/forgot", builder: (_, __) => const ForgotPasswordScreen()),
 
     GoRoute(
       path: "/verify-email",
       builder: (_, __) => const VerifyEmailScreen(),
     ),
 
+    GoRoute(path: "/terms", builder: (_, __) => const TermsOfServiceScreen()),
 
-    GoRoute(
-      path: "/terms",
-      builder: (_, __) => const TermsOfServiceScreen(),
-    ),
+    GoRoute(path: "/privacy", builder: (_, __) => const PrivacyPolicyScreen()),
 
-    GoRoute(
-      path: "/privacy",
-      builder: (_, __) => const PrivacyPolicyScreen(),
-    ),
+    GoRoute(path: "/dashboard", builder: (_, __) => const DashboardScreen()),
 
-    GoRoute(
-      path: "/dashboard",
-      builder: (_, __) => const DashboardScreen(),
-    ),
+    GoRoute(path: "/nearby", builder: (_, __) => const MapScreen()),
 
-    GoRoute(
-      path: "/nearby",
-      builder: (_, __) => const MapScreen(),
-    ),
-
-    GoRoute(
-      path: "/search",
-      builder: (_, __) => const SearchScreen(),
-    ),
+    GoRoute(path: "/search", builder: (_, __) => const SearchScreen()),
 
     GoRoute(
       path: "/product/:itemCode",
-      builder: (_, state) => ProductDetailScreen(itemCode: state.pathParameters["itemCode"]!),
+      builder: (_, state) =>
+          ProductDetailScreen(itemCode: state.pathParameters["itemCode"]!),
     ),
 
     GoRoute(
       path: "/compare/:itemCode",
-      builder: (_, state) => PriceComparisonScreen(itemCode: state.pathParameters["itemCode"]!),
+      builder: (_, state) =>
+          PriceComparisonScreen(itemCode: state.pathParameters["itemCode"]!),
     ),
 
     GoRoute(
@@ -143,19 +114,19 @@ final appRouter = GoRouter(
       builder: (_, __) => const NotificationCenterScreen(),
     ),
 
-    GoRoute(
-      path: "/cart",
-      builder: (_, __) => const CartScreen(),
-    ),
+    GoRoute(path: "/cart", builder: (_, __) => const CartScreen()),
 
-    GoRoute(
-      path: "/budget",
-      builder: (_, __) => const BudgetScreen(),
-    ),
+    GoRoute(path: "/budget", builder: (_, __) => const BudgetScreen()),
 
     GoRoute(
       path: '/price_trends',
       builder: (context, state) => const TrendSearchScreen(),
+    ),
+
+    GoRoute(
+      path: '/price_trends/:itemCode',
+      builder: (context, state) =>
+          TrendDetailScreen(itemCode: state.pathParameters['itemCode']!),
     ),
 
     GoRoute(
@@ -168,9 +139,6 @@ final appRouter = GoRouter(
       builder: (context, state) => const ProfileScreen(),
     ),
 
-    GoRoute(
-      path: '/about',
-      builder: (context, state) => const AboutScreen(),
-    ),
+    GoRoute(path: '/about', builder: (context, state) => const AboutScreen()),
   ],
 );
